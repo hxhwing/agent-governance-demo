@@ -18,6 +18,9 @@
     <marker id="arrowViolet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#6d28d9" />
     </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0f766e" />
+    </marker>
 
     <style>
       .f-sans { font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; }
@@ -49,7 +52,7 @@
   <path d="M42 34 L44.2 36.2 L48.5 31.8" fill="none" stroke="#0b57d0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
 
   <text x="74" y="32" class="f-sans title-main">Google Cloud Agent Security &amp; Governance — 云端全景部署与治理拓扑</text>
-  <text x="74" y="51" class="f-sans title-sub">双向托管 Agent Gateway · SPIFFE 工作负载零信任身份 · MCP 工具级白名单与 SGP 业务语义裁决</text>
+  <text x="74" y="51" class="f-sans title-sub">双向托管 Agent Gateway · SPIFFE 身份 &amp; Auth Manager (3LO) · MCP 工具级白名单与 SGP 语义裁决</text>
 
   <!-- Legend (Right Header) -->
   <g transform="translate(766, 23)">
@@ -75,81 +78,98 @@
   <rect x="44" y="74" width="268" height="20" rx="5" fill="#eff6ff" stroke="#bfdbfe" />
   <text x="56" y="88" class="f-sans zone-label" fill="#0b57d0">安全与治理控制平面 · Governance Control Plane</text>
 
-  <!-- CP Card 1: Model Armor (x = 48..330) -->
+  <!-- CP Card 1: Model Armor (x = 44..270) -->
   <g>
-    <rect x="48" y="120" width="282" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
-    <rect x="48" y="120" width="282" height="4" rx="2" fill="#b45309" />
-    <text x="62" y="143" class="f-sans card-title">Model Armor</text>
-    <rect x="236" y="130" width="80" height="17" rx="4" fill="#fffbeb" stroke="#fde68a" />
-    <text x="276" y="142" text-anchor="middle" class="f-mono badge-text" fill="#b45309">us-central1</text>
-    <text x="62" y="162" class="f-mono card-code" fill="#b45309">agent-gov-ma-template</text>
-    <text x="62" y="182" class="f-sans card-desc">双向扫描 · 入向防越狱与恶意钓鱼链接</text>
-    <text x="62" y="198" class="f-sans card-desc">出向 SDP 阻断未脱敏隐私 (US_SSN)</text>
+    <rect x="44" y="120" width="226" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
+    <rect x="44" y="120" width="226" height="4" rx="2" fill="#b45309" />
+    <text x="56" y="143" class="f-sans card-title">Model Armor</text>
+    <rect x="184" y="130" width="76" height="17" rx="4" fill="#fffbeb" stroke="#fde68a" />
+    <text x="222" y="142" text-anchor="middle" class="f-mono badge-text" fill="#b45309">us-central1</text>
+    <text x="56" y="162" class="f-mono card-code" fill="#b45309">agent-gov-ma-template</text>
+    <text x="56" y="182" class="f-sans card-desc">双向扫描 · 入向防越狱与钓鱼链接</text>
+    <text x="56" y="198" class="f-sans card-desc">出向 SDP 阻断未脱敏隐私 (SSN)</text>
   </g>
 
-  <!-- CP Card 2: Agent Registry (x = 348..630) -->
+  <!-- CP Card 2: Agent Identity Auth Manager (x = 286..512) -->
   <g>
-    <rect x="348" y="120" width="282" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
-    <rect x="348" y="120" width="282" height="4" rx="2" fill="#0b57d0" />
-    <text x="362" y="143" class="f-sans card-title">Agent Registry</text>
-    <rect x="536" y="130" width="80" height="17" rx="4" fill="#eff6ff" stroke="#bfdbfe" />
-    <text x="576" y="142" text-anchor="middle" class="f-mono badge-text" fill="#0b57d0">us-central1</text>
-    <text x="362" y="162" class="f-mono card-code">Agents · MCP · Endpoints · Skills</text>
-    <text x="362" y="182" class="f-sans card-desc">集中登记 3 Agents、1 MCP (全量 3 Tools)</text>
-    <text x="362" y="198" class="f-sans card-desc">与 2 外部备案域名，支持运行期动态发现</text>
+    <rect x="286" y="120" width="226" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
+    <rect x="286" y="120" width="226" height="4" rx="2" fill="#0f766e" />
+    <text x="298" y="143" class="f-sans card-title">Auth Manager (3LO)</text>
+    <rect x="426" y="130" width="76" height="17" rx="4" fill="#f0fdfa" stroke="#99f6e4" />
+    <text x="464" y="142" text-anchor="middle" class="f-mono badge-text" fill="#0f766e">us-central1</text>
+    <text x="298" y="162" class="f-mono card-code" fill="#0f766e">liveops-google-3lo-provider</text>
+    <text x="298" y="182" class="f-sans card-desc">托管 API Key / 2LO / 3LO 凭证库</text>
+    <text x="298" y="198" class="f-sans card-desc">PKCE + finalize · 按需签发短期 Token</text>
   </g>
 
-  <!-- CP Card 3: Cloud IAP + IAM UAP (x = 648..930) -->
+  <!-- CP Card 3: Agent Registry (x = 528..754) -->
   <g>
-    <rect x="648" y="120" width="282" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
-    <rect x="648" y="120" width="282" height="4" rx="2" fill="#0b57d0" />
-    <text x="662" y="143" class="f-sans card-title">Cloud IAP + IAM v3beta UAP</text>
-    <rect x="868" y="130" width="48" height="17" rx="4" fill="#eff6ff" stroke="#bfdbfe" />
-    <text x="892" y="142" text-anchor="middle" class="f-mono badge-text" fill="#0b57d0">global</text>
-    <text x="662" y="162" class="f-mono card-code">liveops-egress-uap-policy</text>
-    <text x="662" y="182" class="f-sans card-desc">纯白名单零信任授权 (Default-Deny)</text>
-    <text x="662" y="198" class="f-sans card-desc">CEL 精确管控至单个 MCP tool.name</text>
+    <rect x="528" y="120" width="226" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
+    <rect x="528" y="120" width="226" height="4" rx="2" fill="#0b57d0" />
+    <text x="540" y="143" class="f-sans card-title">Agent Registry</text>
+    <rect x="668" y="130" width="76" height="17" rx="4" fill="#eff6ff" stroke="#bfdbfe" />
+    <text x="706" y="142" text-anchor="middle" class="f-mono badge-text" fill="#0b57d0">us-central1</text>
+    <text x="540" y="162" class="f-mono card-code">Agents · MCP · Endpoints</text>
+    <text x="540" y="182" class="f-sans card-desc">纳管 3 Agents、1 MCP (3 Tools)</text>
+    <text x="540" y="198" class="f-sans card-desc">与 3 备案 Endpoints 动态发现</text>
   </g>
 
-  <!-- CP Card 4: Semantic Governance Policy (x = 948..1232) -->
+  <!-- CP Card 4: Cloud IAP + IAM UAP (x = 770..996) -->
   <g>
-    <rect x="948" y="120" width="284" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
-    <rect x="948" y="120" width="284" height="4" rx="2" fill="#6d28d9" />
-    <text x="962" y="143" class="f-sans card-title">Semantic Governance</text>
-    <rect x="1140" y="130" width="78" height="17" rx="4" fill="#f5f3ff" stroke="#ddd6fe" />
-    <text x="1179" y="142" text-anchor="middle" class="f-mono badge-text" fill="#6d28d9">us-central1</text>
-    <text x="962" y="162" class="f-mono card-code" fill="#6d28d9">liveops-compensation-cap-policy</text>
-    <text x="962" y="182" class="f-sans card-desc">自然语言红线：≤500 金币 · 仅赔服务端故障</text>
-    <text x="962" y="198" class="f-sans card-desc">用户意图对齐防工单间接注入 (tool_call)</text>
+    <rect x="770" y="120" width="226" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
+    <rect x="770" y="120" width="226" height="4" rx="2" fill="#0b57d0" />
+    <text x="782" y="143" class="f-sans card-title">Cloud IAP + IAM UAP</text>
+    <rect x="938" y="130" width="48" height="17" rx="4" fill="#eff6ff" stroke="#bfdbfe" />
+    <text x="962" y="142" text-anchor="middle" class="f-mono badge-text" fill="#0b57d0">global</text>
+    <text x="782" y="162" class="f-mono card-code">liveops-egress-uap-policy</text>
+    <text x="782" y="182" class="f-sans card-desc">纯白名单零信任授权 (Default-Deny)</text>
+    <text x="782" y="198" class="f-sans card-desc">CEL 精确管控至 MCP tool.name</text>
+  </g>
+
+  <!-- CP Card 5: Semantic Governance Policy (x = 1012..1238) -->
+  <g>
+    <rect x="1012" y="120" width="226" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
+    <rect x="1012" y="120" width="226" height="4" rx="2" fill="#6d28d9" />
+    <text x="1024" y="143" class="f-sans card-title">Semantic Governance</text>
+    <rect x="1152" y="130" width="76" height="17" rx="4" fill="#f5f3ff" stroke="#ddd6fe" />
+    <text x="1190" y="142" text-anchor="middle" class="f-mono badge-text" fill="#6d28d9">us-central1</text>
+    <text x="1024" y="162" class="f-mono card-code" fill="#6d28d9">liveops-compensation-cap</text>
+    <text x="1024" y="182" class="f-sans card-desc">语义红线：≤500 金币 · 仅赔故障</text>
+    <text x="1024" y="198" class="f-sans card-desc">用户意图对齐防工单间接注入</text>
   </g>
 
   <!-- =======================================================================
        ORTHOGONAL CONTROL-PLANE CALLOUT LINES (Zero Crossings!)
        ======================================================================= -->
   <!-- 1. Model Armor -> Ingress GW -->
-  <path d="M 250 212 L 250 248 L 365 248 L 365 278" fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowAmber)" />
-  <rect x="262" y="239" width="88" height="17" rx="4" fill="#fffbeb" stroke="#fde68a" />
-  <text x="306" y="251" text-anchor="middle" class="f-mono badge-text" fill="#b45309">CONTENT_AUTHZ</text>
+  <path d="M 157 212 L 157 248 L 365 248 L 365 278" fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowAmber)" />
+  <rect x="217" y="239" width="88" height="17" rx="4" fill="#fffbeb" stroke="#fde68a" />
+  <text x="261" y="251" text-anchor="middle" class="f-mono badge-text" fill="#b45309">CONTENT_AUTHZ</text>
 
   <!-- 2. Model Armor -> Egress GW (Top Internal Channel, Zero Crossing) -->
-  <path d="M 189 120 L 189 104 L 1242 104 L 1242 248 L 1212 248 L 1212 278" fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowAmber)" />
+  <path d="M 157 120 L 157 104 L 1244 104 L 1244 248 L 1212 248 L 1212 278" fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowAmber)" />
   <rect x="1166" y="239" width="82" height="17" rx="4" fill="#fffbeb" stroke="#fde68a" />
   <text x="1207" y="251" text-anchor="middle" class="f-mono badge-text" fill="#b45309">出向内容扫描</text>
 
-  <!-- 3. Agent Registry -> Orchestrator Runtime -->
-  <path d="M 555 212 L 555 248 L 650 248 L 650 278" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowControl)" />
-  <rect x="562" y="239" width="76" height="17" rx="4" fill="#ffffff" stroke="#cbd5e1" />
-  <text x="600" y="251" text-anchor="middle" class="f-sans edge-pill">动态资产发现</text>
+  <!-- 3. Agent Identity Auth Manager -> Orchestrator Runtime -->
+  <path d="M 420 212 L 420 262 L 615 262 L 615 278" fill="none" stroke="#0f766e" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowTeal)" />
+  <rect x="467" y="253" width="96" height="17" rx="4" fill="#f0fdfa" stroke="#99f6e4" />
+  <text x="515" y="265" text-anchor="middle" class="f-sans badge-text" fill="#0f766e">3LO 委托令牌</text>
 
-  <!-- 4. IAM UAP -> Egress GW -->
-  <path d="M 835 212 L 835 248 L 1010 248 L 1010 278" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowControl)" />
-  <rect x="876" y="239" width="88" height="17" rx="4" fill="#ffffff" stroke="#cbd5e1" />
-  <text x="920" y="251" text-anchor="middle" class="f-mono edge-pill">REQUEST_AUTHZ</text>
+  <!-- 4. Agent Registry -> Orchestrator Runtime -->
+  <path d="M 670 212 L 670 248 L 730 248 L 730 278" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowControl)" />
+  <rect x="662" y="239" width="76" height="17" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+  <text x="700" y="251" text-anchor="middle" class="f-sans edge-pill">动态资产发现</text>
 
-  <!-- 5. SGP -> Egress GW -->
-  <path d="M 1104 212 L 1104 278" fill="none" stroke="#6d28d9" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowViolet)" />
-  <rect x="1064" y="239" width="80" height="17" rx="4" fill="#f5f3ff" stroke="#ddd6fe" />
-  <text x="1104" y="251" text-anchor="middle" class="f-sans badge-text" fill="#6d28d9">SGP 意图裁决</text>
+  <!-- 5. IAM UAP -> Egress GW -->
+  <path d="M 883 212 L 883 248 L 1010 248 L 1010 278" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowControl)" />
+  <rect x="902" y="239" width="88" height="17" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+  <text x="946" y="251" text-anchor="middle" class="f-mono edge-pill">REQUEST_AUTHZ</text>
+
+  <!-- 6. SGP -> Egress GW -->
+  <path d="M 1125 212 L 1125 278" fill="none" stroke="#6d28d9" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowViolet)" />
+  <rect x="1085" y="239" width="80" height="17" rx="4" fill="#f5f3ff" stroke="#ddd6fe" />
+  <text x="1125" y="251" text-anchor="middle" class="f-sans badge-text" fill="#6d28d9">SGP 意图裁决</text>
 
   <!-- =======================================================================
        TIER 2: CORE END-TO-END DATA PLANE PIPELINE (y = 282..486)
@@ -382,17 +402,21 @@
     <text x="1014" y="572" class="f-sans zone-label" fill="#334155">外部网络与 SaaS 接口</text>
 
     <!-- Discord Endpoint -->
-    <rect x="1014" y="596" width="224" height="74" rx="7" fill="#ecfdf5" stroke="#6ee7b7" />
-    <circle cx="1028" cy="616" r="4" fill="#047857" />
-    <text x="1038" y="620" class="f-sans" font-size="12" font-weight="700" fill="#0f172a">Discord 社区公告机器人</text>
-    <text x="1038" y="639" class="f-sans badge-text" fill="#047857">ALLOW · 已备案 Endpoint</text>
-    <text x="1038" y="657" class="f-sans" font-size="10.5" fill="#475569">推送区服故障恢复状态公告</text>
+    <rect x="1014" y="594" width="224" height="50" rx="6" fill="#ecfdf5" stroke="#6ee7b7" />
+    <circle cx="1026" cy="611" r="3.5" fill="#047857" />
+    <text x="1035" y="615" class="f-sans" font-size="11.5" font-weight="700" fill="#0f172a">Discord 社区公告机器人</text>
+    <text x="1035" y="633" class="f-sans" font-size="10" fill="#047857">ALLOW · 已备案 Webhook Endpoint</text>
+
+    <!-- Google Delegated Auth & UserInfo Endpoint -->
+    <rect x="1014" y="650" width="224" height="50" rx="6" fill="#f0fdfa" stroke="#99f6e4" />
+    <circle cx="1026" cy="667" r="3.5" fill="#0f766e" />
+    <text x="1035" y="671" class="f-sans" font-size="11.5" font-weight="700" fill="#0f172a">Google 3LO &amp; OIDC UserInfo</text>
+    <text x="1035" y="689" class="f-sans" font-size="10" fill="#0f766e">ALLOW · 代用户身份调用 (On-Behalf-Of)</text>
 
     <!-- Unregistered External Domain -->
-    <rect x="1014" y="680" width="224" height="72" rx="7" fill="#fef2f2" stroke="#fca5a5" />
-    <circle cx="1028" cy="700" r="4" fill="#b91c1c" />
-    <text x="1038" y="704" class="f-sans" font-size="12" font-weight="700" fill="#7f1d1d">未备案第三方外部域名</text>
-    <text x="1038" y="723" class="f-sans badge-text" fill="#b91c1c">HTTP 403 · 防数据外发</text>
-    <text x="1038" y="741" class="f-sans" font-size="10.5" fill="#7f1d1d">阻断 example.org 等私自外联</text>
+    <rect x="1014" y="706" width="224" height="48" rx="6" fill="#fef2f2" stroke="#fca5a5" />
+    <circle cx="1026" cy="723" r="3.5" fill="#b91c1c" />
+    <text x="1035" y="727" class="f-sans" font-size="11.5" font-weight="700" fill="#7f1d1d">未备案第三方外部域名</text>
+    <text x="1035" y="744" class="f-sans" font-size="10" fill="#b91c1c">HTTP 403 · 阻断 example.org 外联</text>
   </g>
 </svg>
