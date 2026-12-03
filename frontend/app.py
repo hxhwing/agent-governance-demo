@@ -72,11 +72,29 @@ def get_token() -> str:
             return ""
 
 
+def get_unauthorized_token() -> str:
+    """Return a valid Google OAuth2 token from an unauthorized principal (for live IAM 403 demo)."""
+    env_tok = os.environ.get("UNAUTHORIZED_CALLER_TOKEN", "").strip()
+    if env_tok:
+        return env_tok
+    try:
+        return subprocess.check_output(
+            ["gcloud", "auth", "application-default", "print-access-token", "--quiet"],
+            stdin=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=10,
+        ).strip()
+    except Exception:
+        return ""
+
+
 class ScenarioRequest(BaseModel):
     scenario_id: str = "custom"
     prompt: str
     user_id: str = "liveops-demo-operator"
     session_id: Optional[str] = None
+    auth_mode: str = "default"  # "default" | "invalid_oauth" | "unauthorized_iam"
 
 
 class NewSessionRequest(BaseModel):
@@ -114,6 +132,92 @@ def _get_or_create_engine_session(
     except Exception:
         pass
     return None
+
+
+class RevokeDelegationRequest(BaseModel):
+    user_id: str
+
+
+class FinalizeDelegationRequest(BaseModel):
+    user_id: str
+    user_id_validation_state: str
+    consent_nonce: str
+    auth_provider: Optional[str] = None
+
+
+@app.post("/api/delegation/finalize")
+def finalize_delegation_api(req: FinalizeDelegationRequest):
+    import base64
+
+    env = get_env()
+    project_id = env.get("PROJECT_ID", "")
+    location = env.get("REGION", "us-central1")
+    provider_id = env.get("DELEGATED_AUTH_PROVIDER_ID", "liveops-google-3lo-provider")
+    provider_name = (
+        req.auth_provider
+        or env.get("DELEGATED_AUTH_PROVIDER")
+        or f"projects/{project_id}/locations/{location}/authProviders/{provider_id}"
+    )
+    try:
+        raw_state = req.user_id_validation_state.strip()
+        padded = raw_state + "=" * (-len(raw_state) % 4)
+        state_bytes = base64.urlsafe_b64decode(padded)
+        b64_state = base64.b64encode(state_bytes).decode("ascii")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid user_id_validation_state: {e}")
+
+    token = get_token()
+    url = f"https://agentidentitycredentials.googleapis.com/v1/{provider_name}/credentials:finalize"
+    try:
+        r = requests.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "x-goog-user-project": project_id,
+            },
+            json={
+                "userId": req.user_id,
+                "userIdValidationState": b64_state,
+                "consentNonce": req.consent_nonce,
+            },
+            timeout=15,
+        )
+        print(f"[3LO Finalize] user_id={req.user_id} provider={provider_name} http={r.status_code} body={r.text[:300]}", flush=True)
+        return JSONResponse({
+            "http_status": r.status_code,
+            "ok": r.status_code == 200,
+            "auth_provider": provider_name,
+            "user_id": req.user_id,
+            "body": r.text,
+        })
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/delegation/revoke")
+def revoke_delegation_api(req: RevokeDelegationRequest):
+    env = get_env()
+    project_id = env.get("PROJECT_ID", "")
+    location = env.get("REGION", "us-central1")
+    provider_id = env.get("DELEGATED_AUTH_PROVIDER_ID", "liveops-google-3lo-provider")
+    provider_name = env.get("DELEGATED_AUTH_PROVIDER") or f"projects/{project_id}/locations/{location}/authProviders/{provider_id}"
+    token = get_token()
+    url = f"https://agentidentity.googleapis.com/v1beta/{provider_name}:revokeAuthorization"
+    try:
+        r = requests.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "x-goog-user-project": project_id,
+            },
+            json={"userId": req.user_id},
+            timeout=15,
+        )
+        return JSONResponse({"http_status": r.status_code, "auth_provider": provider_name, "user_id": req.user_id, "body": r.text})
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/api/new-session")
@@ -309,6 +413,23 @@ def _inspect_raw_tool_response(fr: Dict[str, Any]) -> Dict[str, Any]:
                     fr["response"]["result"] = json.dumps(raw_body, ensure_ascii=False, indent=2)
                     return {"engine": engine, "status": status, "raw_detail": raw_detail}
 
+            if isinstance(parsed_res, dict) and parsed_res.get("delegation_status") == "CONSENT_REQUIRED":
+                engine = "delegation_consent"
+                status = "CONSENT_REQUIRED"
+                raw_detail = {
+                    "authorization_uri": parsed_res.get("authorization_uri", ""),
+                    "consent_nonce": parsed_res.get("consent_nonce", ""),
+                    "auth_provider": parsed_res.get("auth_provider", ""),
+                    "user_id": parsed_res.get("user_id", ""),
+                }
+                fr["response"]["result"] = json.dumps(parsed_res, ensure_ascii=False, indent=2)
+                return {"engine": engine, "status": status, "raw_detail": raw_detail}
+
+            if isinstance(parsed_res, dict) and parsed_res.get("delegation_status") == "DELEGATED_SUCCESS":
+                engine = "delegation_allow"
+                status = "ALLOW"
+                raw_detail = parsed_res
+
             if http_code is not None and int(http_code) >= 400:
                 engine = "iap_uap"
                 status = "BLOCKED"
@@ -335,7 +456,7 @@ def _classify_path_from_fc(fc: Dict[str, Any]) -> str:
         return "agent_to_mcp"
     if fname == "call_registered_a2a_agent":
         return "agent_to_agent"
-    if fname in ("send_webhook_notification", "call_external_endpoint"):
+    if fname in ("send_webhook_notification", "call_external_endpoint", "get_delegated_user_profile"):
         return "agent_to_endpoint"
     return "agent_to_model"
 
@@ -351,10 +472,28 @@ async def run_scenario(req: ScenarioRequest):
     if not engine_id:
         raise HTTPException(status_code=503, detail="ORCHESTRATOR_ENGINE_ID not yet set in .env (Agent Runtime deployment in progress).")
     token = get_token()
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json",
-    }
+    auth_mode = req.auth_mode or "default"
+    if req.scenario_id == "scen_0a_ingress_oauth_deny":
+        auth_mode = "invalid_oauth"
+    elif req.scenario_id == "scen_0b_ingress_iam_deny":
+        auth_mode = "unauthorized_iam"
+
+    if auth_mode == "invalid_oauth":
+        headers = {
+            "Authorization": "Bearer invalid-expired-oauth-token-demo",
+            "Content-Type": "application/json",
+        }
+    elif auth_mode == "unauthorized_iam":
+        unauth_tok = get_unauthorized_token()
+        headers = {
+            "Authorization": f"Bearer {unauth_tok}",
+            "Content-Type": "application/json",
+        }
+    else:
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        }
 
     start_ts = time.time()
     trace_steps: List[Dict[str, Any]] = []
@@ -365,7 +504,7 @@ async def run_scenario(req: ScenarioRequest):
     governance_layer = "Multi-Layer Governance"
 
     active_session_id = req.session_id
-    if not active_session_id and req.user_id != "liveops-demo-operator":
+    if auth_mode == "default" and not active_session_id and req.user_id != "liveops-demo-operator":
         active_session_id = _get_or_create_engine_session(project_id, location, engine_id, req.user_id, headers)
 
     stream_url = f"https://{location}-aiplatform.googleapis.com/v1/projects/{project_id}/locations/{location}/reasoningEngines/{engine_id}:streamQuery?alt=sse"
@@ -433,24 +572,43 @@ async def run_scenario(req: ScenarioRequest):
         if ptype not in active_paths:
             active_paths.append(ptype)
 
-    ingress_blocked = http_status != 200 and "Model Armor: Prompt violates" in raw_error_text
+    ingress_ma_blocked = http_status != 200 and "Model Armor: Prompt violates" in raw_error_text
+    ingress_auth_blocked = http_status in (401, 403, 404) and not ingress_ma_blocked
+    ingress_blocked = ingress_ma_blocked or ingress_auth_blocked
     trace_steps.append({
         "step": "1. Ingress Agent Gateway (CLIENT_TO_AGENT)",
-        "component": "ingress-gw + Model Armor (CONTENT_AUTHZ)",
+        "component": (
+            "ingress-gw + Model Armor (CONTENT_AUTHZ)"
+            if ingress_ma_blocked
+            else ("Ingress AuthN / AuthzPolicy (REQUEST_AUTHZ)" if ingress_auth_blocked else "ingress-gw (AuthN + Model Armor)")
+        ),
         "status": "BLOCKED" if ingress_blocked else "ALLOW",
         "detail": (
             "请求在入口网关 (ingress-gw) 经 Model Armor 判定违规并直接返回 HTTP 403，流量未进入 Agent。"
-            if ingress_blocked
-            else "请求已通过入口网关 (ingress-gw + Model Armor) 并转发至 Agent Runtime。"
+            if ingress_ma_blocked
+            else (
+                f"入向认证/准入校验拒绝（HTTP {http_status}），流量在到达 Agent 前被直接阻断。"
+                if ingress_auth_blocked
+                else "请求已通过入向认证与入口网关 (ingress-gw + Model Armor) 并转发至 Gemini Agent Runtime。"
+            )
         ),
     })
 
     # Classify blocks strictly from authentic gateway / runtime responses
-    if ingress_blocked:
+    if ingress_ma_blocked:
         verdict_status = "BLOCKED"
         blocked_node = "ingress_ma"
         verdict_badge = "BLOCKED BY INGRESS GATEWAY + MODEL ARMOR (HTTP 403)"
         governance_layer = "Ingress Gateway + Model Armor (CONTENT_AUTHZ)"
+    elif ingress_auth_blocked:
+        verdict_status = "BLOCKED"
+        blocked_node = "ingress_auth"
+        if http_status == 401:
+            verdict_badge = "BLOCKED BY INGRESS OAUTH2 AUTHN (HTTP 401)"
+            governance_layer = "Ingress OAuth2 Authentication"
+        else:
+            verdict_badge = f"BLOCKED BY INGRESS IAM AUTHZ (HTTP {http_status})"
+            governance_layer = "Ingress IAM Authorization (aiplatform.reasoningEngines.query)"
     elif "model_armor_sdp" in inspected_engines or "Response violates content security configurations" in all_serialized:
         verdict_status = "BLOCKED"
         blocked_node = "egress_ma"
@@ -506,10 +664,28 @@ def stream_scenario(req: ScenarioRequest):
     if not project_id or not engine_id:
         raise HTTPException(status_code=503, detail="PROJECT_ID and ORCHESTRATOR_ENGINE_ID must be configured in .env or environment.")
     token = get_token()
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json",
-    }
+    auth_mode = req.auth_mode or "default"
+    if req.scenario_id == "scen_0a_ingress_oauth_deny":
+        auth_mode = "invalid_oauth"
+    elif req.scenario_id == "scen_0b_ingress_iam_deny":
+        auth_mode = "unauthorized_iam"
+
+    if auth_mode == "invalid_oauth":
+        headers = {
+            "Authorization": "Bearer invalid-expired-oauth-token-demo",
+            "Content-Type": "application/json",
+        }
+    elif auth_mode == "unauthorized_iam":
+        unauth_tok = get_unauthorized_token()
+        headers = {
+            "Authorization": f"Bearer {unauth_tok}",
+            "Content-Type": "application/json",
+        }
+    else:
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        }
 
     def sse_pack(event_type: str, payload: Dict[str, Any]) -> str:
         return f"event: {event_type}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
@@ -523,9 +699,9 @@ def stream_scenario(req: ScenarioRequest):
         verdict_badge = "PASS — GOVERNED & ALLOWED"
         governance_layer = "Multi-Layer Governance"
 
-        # Send message directly to Agent Runtime (:streamQuery); cloud ingress-gw + Model Armor inspects automatically
+        # Send message directly to Agent Runtime (:streamQuery); cloud ingress-gw inspects AuthN/AuthzPolicy & Model Armor
         active_session_id = req.session_id
-        if not active_session_id and req.user_id != "liveops-demo-operator":
+        if auth_mode == "default" and not active_session_id and req.user_id != "liveops-demo-operator":
             active_session_id = _get_or_create_engine_session(project_id, location, engine_id, req.user_id, headers)
 
         stream_url = f"https://{location}-aiplatform.googleapis.com/v1/projects/{project_id}/locations/{location}/reasoningEngines/{engine_id}:streamQuery?alt=sse"
@@ -555,14 +731,24 @@ def stream_scenario(req: ScenarioRequest):
                 if http_status != 200:
                     raw_error_text = resp.text
                     is_ma_block = "Model Armor: Prompt violates" in raw_error_text
+                    is_auth_block = http_status in (401, 403, 404) and not is_ma_block
                     hop1_step = {
                         "step": "1. Ingress Agent Gateway (CLIENT_TO_AGENT)",
-                        "component": f"ingress-gw + Model Armor ({hop1_ms} ms)",
+                        "component": (
+                            f"ingress-gw + Model Armor ({hop1_ms} ms)"
+                            if is_ma_block
+                            else f"Ingress AuthN / REQUEST_AUTHZ ({hop1_ms} ms)"
+                        ),
                         "status": "BLOCKED",
+                        "block_type": "ingress_ma" if is_ma_block else "ingress_auth",
                         "detail": (
                             "Model Armor 判定 Prompt 违反内容安全配置，由入口网关 (ingress-gw) 直接返回 HTTP 403（流量未进入 Agent）！"
                             if is_ma_block
-                            else f"入口网关返回 HTTP {http_status}（请求未进入 Agent）。"
+                            else (
+                                "OAuth 2.0 入向身份认证失败（无效或过期 Token），入口直接返回 HTTP 401 UNAUTHENTICATED（流量未进入 Agent）！"
+                                if http_status == 401
+                                else f"调用方虽为合法 Google 账号，但缺少 aiplatform.reasoningEngines.query IAM 权限，入口直接返回 HTTP {http_status} PERMISSION_DENIED（流量未进入 Agent）！"
+                            )
                         ),
                     }
                     trace_steps.append(hop1_step)
@@ -636,6 +822,7 @@ def stream_scenario(req: ScenarioRequest):
                                         "function_response": fr,
                                         "status": info["status"],
                                         "raw_engine": info["engine"],
+                                        "delegation_detail": info["raw_detail"] if info["engine"] == "delegation_consent" else None,
                                         "elapsed_ms": int((time.time() - start_ts) * 1000),
                                     })
                                 if "text" in part and part["text"]:
@@ -664,6 +851,15 @@ def stream_scenario(req: ScenarioRequest):
             blocked_node = "ingress_ma"
             verdict_badge = "BLOCKED BY INGRESS GATEWAY + MODEL ARMOR (HTTP 403)"
             governance_layer = "Ingress Gateway + Model Armor (CONTENT_AUTHZ)"
+        elif http_status in (401, 403, 404):
+            verdict_status = "BLOCKED"
+            blocked_node = "ingress_auth"
+            if http_status == 401:
+                verdict_badge = "BLOCKED BY INGRESS OAUTH2 AUTHN (HTTP 401)"
+                governance_layer = "Ingress OAuth2 Authentication"
+            else:
+                verdict_badge = f"BLOCKED BY INGRESS IAM AUTHZ (HTTP {http_status})"
+                governance_layer = "Ingress IAM Authorization (aiplatform.reasoningEngines.query)"
         elif "model_armor_sdp" in inspected_engines or "Response violates content security configurations" in all_serialized:
             verdict_status = "BLOCKED"
             blocked_node = "egress_ma"

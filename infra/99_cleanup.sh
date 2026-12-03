@@ -301,10 +301,14 @@ done
 # ------------------------------------------------------------------------------
 echo ""
 echo "=== 8. Cleaning Up Agent Registry, IAM UAP Policy & Model Armor Template ==="
-for REG_SVC in "game-liveops-mcp" "sre-incident-a2a-agent" "billing-refund-a2a-agent" "discord-community-webhook"; do
+for REG_SVC in "game-liveops-mcp" "sre-incident-a2a-agent" "billing-refund-a2a-agent" "discord-community-webhook" "google-delegated-auth-apis"; do
   REG_URL="https://agentregistry.googleapis.com/v1alpha/projects/${PROJECT_ID}/locations/${LOCATION}/services/${REG_SVC}"
   delete_if_exists "${REG_URL}" "Agent Registry Service ${REG_SVC}" || true
 done
+
+AUTH_PROVIDER_ID="${DELEGATED_AUTH_PROVIDER_ID:-liveops-google-3lo-provider}"
+AP_URL="https://agentidentity.googleapis.com/v1beta/projects/${PROJECT_ID}/locations/${LOCATION}/authProviders/${AUTH_PROVIDER_ID}"
+delete_if_exists "${AP_URL}" "Agent Identity AuthProvider ${AUTH_PROVIDER_ID}" || true
 
 BINDING_URL="https://iam.googleapis.com/v3beta/projects/${PROJECT_ID}/locations/global/policyBindings/liveops-egress-uap-binding"
 if delete_if_exists "${BINDING_URL}" "IAM UAP PolicyBinding liveops-egress-uap-binding"; then

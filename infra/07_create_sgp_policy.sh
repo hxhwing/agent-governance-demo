@@ -42,6 +42,13 @@ for ep in json.load(sys.stdin).get('endpoints', []):
         print(ep['name'].split('/')[-1]); break
 ")
 
+DELEGATED_AUTH_EP=$(echo "${ENDPOINTS_JSON}" | python3 -c "
+import sys, json
+for ep in json.load(sys.stdin).get('endpoints', []):
+    if 'delegated' in json.dumps(ep).lower() or 'agentidentitycredentials' in json.dumps(ep).lower():
+        print(ep['name'].split('/')[-1]); break
+" || true)
+
 SRE_AGENT_ID=$(echo "${AGENTS_JSON}" | python3 -c "
 import sys, json
 for a in json.load(sys.stdin).get('agents', []):
@@ -58,6 +65,7 @@ for m in json.load(sys.stdin).get('mcpServers', []):
 
 echo "  Essential GCP APIs Endpoint ID      : ${ESSENTIAL_EP}"
 echo "  Discord Community Bot Webhook ID    : ${DISCORD_WEBHOOK_EP}"
+echo "  Google Delegated Auth APIs EP ID    : ${DELEGATED_AUTH_EP:-<not registered>}"
 echo "  SRE Incident Diagnostics Agent ID   : ${SRE_AGENT_ID}"
 echo "  Game LiveOps MCP Server ID          : ${MCP_SERVER_ID}"
 echo "  Allowed MCP Tools (Explicit List)   : query_player_ticket, grant_player_compensation"
@@ -69,13 +77,18 @@ if [[ -n "${ORCHESTRATOR_SPIFFE_ID}" ]]; then
   PRINCIPALS_JSON="[\"${ORCHESTRATOR_SPIFFE_ID}\", \"${PRINCIPAL_SET}\"]"
 fi
 
+DELEGATED_EP_CLAUSE=""
+if [[ -n "${DELEGATED_AUTH_EP}" ]]; then
+  DELEGATED_EP_CLAUSE=" || destination.agent_registry.endpoint.name == 'projects/${PROJECT_ID}/locations/${REGION}/endpoints/${DELEGATED_AUTH_EP}'"
+fi
+
 cat <<EOF > "${TMP_UAP_JSON}"
 {
   "displayName": "Game LiveOps Egress UAP Allowlist Policy",
   "details": {
     "rules": [
       {
-        "description": "Zero-trust allowlist: Essential GCP APIs, Discord Webhook, SRE A2A Agent, and ONLY MCP tools [query_player_ticket, grant_player_compensation]. All else denied by default.",
+        "description": "Zero-trust allowlist: Essential GCP APIs, Google Delegated Auth APIs, Discord Webhook, SRE A2A Agent, and ONLY MCP tools [query_player_ticket, grant_player_compensation]. All else denied by default.",
         "effect": "ALLOW",
         "principals": ${PRINCIPALS_JSON},
         "operation": {
@@ -86,7 +99,7 @@ cat <<EOF > "${TMP_UAP_JSON}"
         "conditions": {
           "iap.googleapis.com": {
             "title": "AllowExplicitLiveOpsTargetsAndToolList",
-            "expression": "destination.agent_registry.endpoint.name == 'projects/${PROJECT_ID}/locations/${REGION}/endpoints/${ESSENTIAL_EP}' || destination.agent_registry.endpoint.name == 'projects/${PROJECT_ID}/locations/${REGION}/endpoints/${DISCORD_WEBHOOK_EP}' || destination.agent_registry.agent.name == 'projects/${PROJECT_ID}/locations/${REGION}/agents/${SRE_AGENT_ID}' || (destination.agent_registry.mcp_server.name == 'projects/${PROJECT_ID}/locations/${REGION}/mcpServers/${MCP_SERVER_ID}' && (destination.agent_registry.mcp_server.tool.name == 'query_player_ticket' || destination.agent_registry.mcp_server.tool.name == 'grant_player_compensation'))"
+            "expression": "destination.agent_registry.endpoint.name == 'projects/${PROJECT_ID}/locations/${REGION}/endpoints/${ESSENTIAL_EP}' || destination.agent_registry.endpoint.name == 'projects/${PROJECT_ID}/locations/${REGION}/endpoints/${DISCORD_WEBHOOK_EP}'${DELEGATED_EP_CLAUSE} || destination.agent_registry.agent.name == 'projects/${PROJECT_ID}/locations/${REGION}/agents/${SRE_AGENT_ID}' || (destination.agent_registry.mcp_server.name == 'projects/${PROJECT_ID}/locations/${REGION}/mcpServers/${MCP_SERVER_ID}' && (destination.agent_registry.mcp_server.tool.name == 'query_player_ticket' || destination.agent_registry.mcp_server.tool.name == 'grant_player_compensation'))"
           }
         }
       }

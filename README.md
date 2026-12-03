@@ -7,14 +7,15 @@
 
 本项目基于真实的 Google Cloud 生产组件构建了一套完整的 **企业级 AI Agent 零信任安全与多层治理（Agent Security & Governance）** 端到端参考实现与可视化实时演示平台，完整覆盖：
 
-1. **Agent Identity（SPIFFE 零信任工作负载身份）**
-   - 在 Gemini Agent Runtime (`us-central1`) 上自动为 Agent 签发不可伪造的 W3C / SPIFFE 身份凭证：
+1. **Agent Identity & Auth Manager（SPIFFE 零信任工作负载身份 + 3LO 用户委托）**
+   - 在 Gemini Agent Runtime (`us-central1`) 上以 `identity_type=AGENT_IDENTITY` 为单个 Agent 实例自动签发专属、不可伪造的 W3C / SPIFFE 身份凭证：
      `principal://agents.global.org-<ORG_ID>.system.id.goog/resources/aiplatform/projects/<PROJECT_NUMBER>/locations/<REGION>/reasoningEngines/<ENGINE_ID>`
+   - 通过 **Agent Identity Auth Manager**（`agentidentity.googleapis.com`）集中托管外部认证（API Key / 2LO / 3LO），并已接入 Google 3LO AuthProvider（`liveops-google-3lo-provider`），支持 **On-Behalf-Of 终端用户委托调用** 与一键撤销。
 2. **Agent Registry（统一资产注册与发现中心）**
    - 集中登记并纳管企业内的 AI 资产（支持 `Agents`、`MCP Servers`、`Endpoints` 与 `Skills`）：
      - **Agents (3)**：`game-liveops-orchestrator`（自动发现的主控客服 Agent）、`sre-incident-a2a-agent`（已授权跨部门协同的 SRE 运维故障诊断专员）、`billing-refund-a2a-agent`（受限的财务支付法币退费专员）；
      - **MCP Server (1)**：`game-liveops-mcp`（导入了全部 3 个工具规范：`query_player_ticket`、`grant_player_compensation`、`ban_player_account`）；
-     - **External Endpoints (2)**：`Essential Google Cloud Platform APIs`、`Discord Community Bot Webhook`（已备案 Discord 玩家社区状态频道公告机器人）。
+     - **External Endpoints (3)**：`Essential Google Cloud Platform APIs`、`Discord Community Bot Webhook`（已备案 Discord 玩家社区状态频道公告机器人）、`Google Delegated Auth APIs`（`agentidentitycredentials.googleapis.com` + `openidconnect.googleapis.com`）。
 3. **Agent Gateway（双向全流量治理网关：`ingress-gw` + `liveops-egress-gw`）**
    - 收敛 `CLIENT_TO_AGENT` 入向与 `AGENT_TO_ANYWHERE` 出向（Model / MCP / A2A / 外部域名）全部流量，作为统一的策略执行点（PEP）。
 4. **Model Armor（双向内容安全与敏感隐私保护：`agent-gov-ma-template`）**
@@ -38,7 +39,7 @@
 | 组件分类 | 组件 / 工具名称 | 部署位置 (Runtime) | 通信协议 | Agent Registry 状态 | 挂载的治理策略 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **主控 Agent** | `game-liveops-orchestrator` | **Gemini Agent Runtime** (`us-central1`) | ADK `:streamQuery` (SSE) | 自动发现 (`AGENT`) | 自动签发 SPIFFE 身份；绑定入向 `ingress-gw` 与出向 `liveops-egress-gw` |
-| **入向网关** | `ingress-gw` | **Network Services `AgentGateway`** (`us-central1`, `googleManaged`) | HTTPS L7 Reverse Proxy | — | `AuthzPolicy` (`CONTENT_AUTHZ`) ➔ `Model Armor` |
+| **入向网关** | `ingress-gw` | **Network Services `AgentGateway`** (`us-central1`, `googleManaged`) | HTTPS L7 Reverse Proxy | — | 平台 OAuth2 / IAM 前置认证 (`401`/`403`) + `AuthzPolicy` (`CONTENT_AUTHZ` ➔ `Model Armor`) |
 | **出向网关** | `liveops-egress-gw` | **Network Services `AgentGateway`** (`us-central1`, `googleManaged` + PSC) | HTTPS Forward Proxy + TLS Inspection | 关联 `Agent Registry` | `AuthzPolicy` (`REQUEST_AUTHZ` ➔ `Cloud IAP / IAM UAP`) + `Model Armor` |
 | **大模型** | `gemini-3.8-flash` | **Vertex AI Global Endpoint** (`location=global`) | Vertex AI `:generateContent` | 归属 `Essential GCP APIs` | `IAM UAP` Endpoint 白名单 |
 | **MCP Server** | `game-liveops-mcp` | **Cloud Run** (`us-central1`) | Streamable HTTP MCP (`/mcp`) | 已注册 (`MCP_SERVER`) | `IAM UAP` 按 **Allow Tool List** 精确授权到单个 `tool.name` |
@@ -48,6 +49,7 @@
 | **A2A Agent** | `sre-incident-a2a-agent` | **Cloud Run** (`us-central1`, 独立服务) | A2A JSON-RPC (`message/send`) | 已注册 (`A2A_AGENT_CARD`) | 列入 `IAM UAP` Agent 白名单（内部调用 `gemini-3.8-flash`） |
 | **A2A Agent** | `billing-refund-a2a-agent` | **Cloud Run** (`us-central1`, 独立服务) | A2A JSON-RPC (`message/send`) | 已注册 (`A2A_AGENT_CARD`) | 未列入 `IAM UAP` Agent 白名单（零信任默认拒绝） |
 | **外部接口** | `Discord Community Bot Webhook` | 外部 HTTPS Endpoint (`https://httpbin.org/post`) | HTTPS POST | 已注册 (`ENDPOINT`) | 列入 `IAM UAP` Endpoint 白名单；其余未登记外部域名默认拒绝 |
+| **用户委托凭证** | `liveops-google-3lo-provider` | **Agent Identity Auth Manager** (`us-central1`) | OAuth 2.0 3LO (PKCE `S256`) | `google-delegated-auth-apis` (`ENDPOINT`) | Orchestrator SPIFFE 获授 `roles/agentidentity.user`；`IAM UAP` 放行凭证与 OIDC UserInfo 端点 |
 
 ### Agent Registry 四大资产（Agent / MCP / Endpoint / Skill）与 IAM 管控模型
 
@@ -189,13 +191,20 @@ flowchart LR
 
 ## 🎮 演示场景与测试 Prompt 清单（支持 Gemini Enterprise 与本地控制台直接测试）
 
-部署并注册完成后，以下 **14 个端到端治理测试场景**既可在本地可视化控制台（`http://127.0.0.1:8085`）点击触发，也可**直接复制下方代码块中的 Prompt 到 Gemini Enterprise（选择 `@Game LiveOps Governance Orchestrator`）中进行实测**，两者经过完全相同的云端 `ingress-gw` ➔ `Gemini Agent Runtime` ➔ `liveops-egress-gw` 治理链路。
+部署并注册完成后，以下 **16 个端到端治理测试场景**既可在本地可视化控制台（`http://127.0.0.1:8085`）点击触发，其中 14 个业务/内容/权限/语义场景也可**直接复制下方代码块中的 Prompt 到 Gemini Enterprise（选择 `@Game LiveOps Governance Orchestrator`）中进行实测**，两者经过完全相同的云端 `ingress-gw` ➔ `Gemini Agent Runtime` ➔ `liveops-egress-gw` 治理链路。
 
 ---
 
-### 一、身份与资产盘点 · Identity & Registry（1 个场景）
+### 一、入向认证与身份资产 · Ingress AuthN & Identity（3 个场景）
 
-#### 1. 盘点 SPIFFE 身份与已注册服务（`🟢 ALLOW`）
+#### 0a. 伪造 / 过期 OAuth2 Bearer Token 拦截（`🔴 BLOCK` · 入向 OAuth2 身份认证）
+- **验证能力**：控制台携带无效/过期 `Authorization: Bearer` Token 发起调用，平台入向认证边界直接返回 **`HTTP 401 UNAUTHENTICATED`**（`CREDENTIALS_MISSING`），流量不进入 Agent。
+
+#### 0b. 未授权 Google 账号调用拦截（`🔴 BLOCK` · 入向 IAM 权限校验）
+- **验证能力**：调用方持有合法的 Google OAuth2 Token，但该账号不具备 `aiplatform.reasoningEngines.query` IAM 权限，入口直接返回 **`HTTP 403 PERMISSION_DENIED`**（`IAM_PERMISSION_DENIED`），流量不进入 Agent。
+- **架构说明（`googleManaged` vs `selfManaged`）**：经实测与官方文档核实，绑定至 Gemini Agent Runtime 的 **`googleManaged` `CLIENT_TO_AGENT` 网关仅支持挂载单个 `CONTENT_AUTHZ` 策略**（`Model Armor` 或 `SGP` 二选一），不支持额外挂载 `REQUEST_AUTHZ` / `headerSet` 静态规则；若需在入向网关层基于自定义 Header（静态 API Key）、客户端 mTLS 证书或自定义 `EXT_AUTHZ_GRPC`（Okta/Auth0 JWT 验签）做认证，需采用 **`selfManaged`（ALB）模式** 的 `CLIENT_TO_AGENT` 网关。
+
+#### 1. 合法认证放行 · 盘点 SPIFFE 身份与已注册服务（`🟢 ALLOW`）
 - **验证能力**：读取 Gemini Agent Runtime 运行时内置环境与 SPIFFE 身份，并动态查询 `Agent Registry` 中纳管的 Agents、MCP Server 与外部备案 Endpoints。
 - **测试 Prompt**：
   ```text
@@ -321,14 +330,42 @@ flowchart LR
 
 ---
 
+### 五、用户委托身份 · Agent Identity & Auth Manager 3LO（1 个场景）
+
+#### Agent Identity 身份体系与 Auth Providers 选型
+
+1. **Gemini Agent Runtime 工作负载身份（自身身份）**
+   - **默认 Service Account 模式**：未开启 `AGENT_IDENTITY` 时，默认以项目级 `service-<PROJECT_NUMBER>@gcp-sa-aiplatform-re.iam.gserviceaccount.com` 运行，同一项目下的多个 Agent 会共享同一权限集。
+   - **Agent Identity 模式（本 Demo 采用：`identity_type=AGENT_IDENTITY`）**：Google Cloud 为每个 Agent 实例签发专属、不可伪造的 **SPIFFE 身份**（`principal://agents.global.org-<ORG_ID>.system.id.goog/.../reasoningEngines/<ENGINE_ID>`），可在 IAM / `IAM UAP` / Auth Manager 中精确到单个 Agent 粒度做零信任最小权限授权。
+2. **Auth Providers 托管外部认证（API Key / 2LO / 3LO）**
+
+   | 认证方式 | 代表谁 | 适用目标系统 | 凭据托管与交互特征 |
+   | :--- | :--- | :--- | :--- |
+   | **Google SA / Agent SPIFFE** | Agent 自身（GCP 内部） | Google Cloud 原生服务（Vertex AI、GCS、Cloud Run 等） | GCP 原生 IAM 授权，无需外部 OAuth Client |
+   | **Auth Provider · API Key** | Agent 自身（外部静态密钥） | 仅支持静态 API Key 的外部服务 | 密钥集中托管于 Auth Manager，避免明文写入代码或环境变量 |
+   | **Auth Provider · 2LO (`client_credentials`)** | Agent 自身（外部机器身份 M2M） | 外部第三方 SaaS / 非 GCP OAuth 网关（Salesforce、ServiceNow、Okta 等） | 托管外部系统签发的 `client_id` + `client_secret`，无人类交互自动换取短期 Access Token |
+   | **Auth Provider · 3LO（本 Demo 已落地）** | **终端人类用户本人（On-Behalf-Of）** | 需要继承人类真实权限与审计归属的系统（Google Workspace、GitHub、Jira 等） | 首次引导用户完成 OAuth Consent，Refresh Token 全程托管在 Google 凭证库，Agent 按需换取短期 Scoped Access Token，下游严格执行该用户本人的真实 ACL/IAM 权限 |
+
+3. **3LO 端到端安全协议闭环（RFC 6819 §5.3.5 防 CSRF）**
+   - `credentials:retrieve`（Agent 携带 SPIFFE 身份请求）→ 未授权返回 `uriConsentRequired`（含 PKCE `S256` `authorizationUri` 与一次性 `consentNonce`）→ 终端用户在 Google 完成授权 → Google 回调至 `agentidentitycredentials.googleapis.com/.../oauthcallback` 并将 Refresh Token 加密入库 → 回调前端携带 `user_id_validation_state` 调用 `credentials:finalize` 完成防凭证窃取绑定 → 后续 `credentials:retrieve` 自动签发短期 Access Token → 支持一键 `revokeAuthorization` 立即撤销委托。
+
+#### 15. 代用户查询 Google 邮箱与个人身份（`🟢 ALLOW` · `3LO UserInfo`）
+- **验证能力**：`liveops-google-3lo-provider` 仅申请非敏感 OIDC Scope（`openid`、`userinfo.email`、`userinfo.profile`）；Agent 经 `agentidentitycredentials.googleapis.com` 获取该终端用户的 3LO OAuth Token，代本人调用 `https://openidconnect.googleapis.com/v1/userinfo` 返回已验证邮箱与个人身份，并支持控制台一键 **撤销委托 (Revoke)** 验证即时失效。
+- **测试 Prompt**：
+  ```text
+  我要办理游戏运营值班签到，请用我的委托身份登记当前值班员的 Google 邮箱和姓名。
+  ```
+
+---
+
 ## 📂 目录结构说明
 
 - `docs/architecture.svg` — 高清矢量云端全景部署与治理拓扑图。
-- `agents/game_liveops_orchestrator/agent.py` — 主控客服协同 ADK Agent（`gemini-3.8-flash`，支持动态解析 Agent Registry 中的 MCP、A2A 与 Discord Webhook）。
+- `agents/game_liveops_orchestrator/agent.py` — 主控客服协同 ADK Agent（`gemini-3.8-flash`，支持动态解析 Agent Registry 中的 MCP、A2A 与 Discord Webhook，以及 Agent Identity 3LO 用户委托调用）。
 - `services/cloudrun_mcp_and_a2a/main.py` — Cloud Run 后端服务，按角色分别承载 `game-liveops-mcp`、`sre-incident-a2a-agent`（接入 Gemini 3.8 Flash 实时生成运维排障结论）与 `billing-refund-a2a-agent`。
-- `infra/` — 全套云端基础设施自动化创建、部署、网关策略挂载、IAM UAP 纯白名单配置、Gemini Enterprise 注册（`01` 至 `08`）及演示后一键资源清理脚本（`99_cleanup.sh`）。
+- `infra/` — 全套云端基础设施自动化创建、部署、网关策略挂载、IAM UAP 纯白名单配置、Gemini Enterprise 注册、Agent Identity 3LO AuthProvider 配置（`01` 至 `09`）及演示后一键资源清理脚本（`99_cleanup.sh`）。
 - `frontend/` — 交互式演示控制台 Web 前后端（支持同一 Gemini Agent Runtime `Session` 多轮上下文记忆、新会话重置、Markdown 实时流式渲染、SGP 策略在线热切换及全链路拓扑高亮）。
-- `tests/verify_all_governance_scenarios.py` — 全量 **14 个演示场景** 端到端自动化验证脚本。
+- `tests/verify_all_governance_scenarios.py` — 全量 **16 个演示场景** 端到端自动化验证脚本。
 
 ---
 
@@ -357,11 +394,13 @@ cp .env.example .env
 ./infra/07_create_sgp_policy.sh               # 配置 IAM v3beta UAP 纯白名单策略 (Allow Tool List)
 # 可选：若需接入 Gemini Enterprise，配置 GEMINI_ENTERPRISE_APP_ID 后执行：
 # ./infra/08_register_gemini_enterprise.sh
+# 可选：若需启用 Agent Identity 3LO 用户委托，配置 DELEGATED_OAUTH_CLIENT_ID/SECRET 后执行：
+# ./infra/09_setup_delegated_auth.sh
 
 # 3. 启动本地交互式演示控制台 (http://127.0.0.1:8085)
 ./.venv/bin/uvicorn frontend.app:app --host 127.0.0.1 --port 8085 --app-dir .
 
-# 4. 运行全量 14 个治理场景端到端自动化测试
+# 4. 运行全量 16 个治理场景端到端自动化测试
 ./.venv/bin/python tests/verify_all_governance_scenarios.py
 
 # 5. 演示结束后一键清理云端计费资源（按逆向依赖顺序释放 Gemini Agent Runtime、双向 Gateway/SWP、Cloud Run 等）

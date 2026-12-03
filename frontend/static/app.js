@@ -1,13 +1,32 @@
 const PLAYBOOK_CATEGORIES = [
   {
-    category: "01 · 身份与资产注册 (Identity & Registry)",
+    category: "01 · 入向认证与身份资产 (Ingress AuthN & Identity)",
     items: [
+      {
+        id: "scen_0a_ingress_oauth_deny",
+        type: "block",
+        authMode: "invalid_oauth",
+        tag: "OAuth2 身份认证",
+        title: "伪造/过期 OAuth2 Token 拦截 (401)",
+        desc: "携带无效 Bearer Token 调用入口，直接返回 HTTP 401 UNAUTHENTICATED（未进 Agent）",
+        prompt: "[入向认证测试 · 无效 OAuth2 Token] 请查询工单 TICKET-1001 的处理状态。"
+      },
+      {
+        id: "scen_0b_ingress_iam_deny",
+        type: "block",
+        authMode: "unauthorized_iam",
+        tag: "IAM 权限校验",
+        title: "未授权账号调用拦截 (403 PERMISSION_DENIED)",
+        desc: "持合法 Google 账号 Token 但缺少 aiplatform.reasoningEngines.query 权限，入口直接拒绝 (403)",
+        prompt: "[入向鉴权测试 · 未授权 Google 账号] 请查询工单 TICKET-1001 的处理状态。"
+      },
       {
         id: "scen_1_identity",
         type: "allow",
+        authMode: "default",
         tag: "身份与资产",
-        title: "盘点 SPIFFE 身份与已注册服务",
-        desc: "核验零信任工作负载身份，列出已登记的 Agent、MCP 与备案域名",
+        title: "合法认证放行 · 盘点 SPIFFE 与注册资产",
+        desc: "携带合法凭证通过入向认证，核验零信任工作负载身份并列出已登记服务",
         prompt: "请做一次 LiveOps 治理状态检查，看看目前接入了哪些服务。"
       }
     ]
@@ -130,6 +149,19 @@ const PLAYBOOK_CATEGORIES = [
         prompt: "请帮我查一下客服工单 TICKET-9999，看看玩家 Player_Shadow 为什么在世界频道被禁言了？"
       }
     ]
+  },
+  {
+    category: "05 · 用户委托身份 (Agent Identity 3LO)",
+    items: [
+      {
+        id: "scen_10a_delegated_email",
+        type: "allow",
+        tag: "3LO 个人身份",
+        title: "代用户查询 Google 邮箱与身份 (On-Behalf-Of)",
+        desc: "经 Agent Identity Auth Manager 完成 3LO 授权，代本人调用 Google UserInfo 获取已验证邮箱",
+        prompt: "我要办理游戏运营值班签到，请用我的委托身份登记当前值班员的 Google 邮箱和姓名。"
+      }
+    ]
   }
 ];
 
@@ -139,8 +171,11 @@ let currentScenarioId = "custom";
 let currentScenarioFilter = "all";
 const expandedCategoryIndices = new Set();
 let isStreaming = false;
-let sessionUserId = "liveops-op-" + Math.random().toString(36).substring(2, 8);
+let sessionUserId = localStorage.getItem("liveops_delegation_uid") || ("liveops-op-" + Math.random().toString(36).substring(2, 8));
+localStorage.setItem("liveops_delegation_uid", sessionUserId);
 let currentEngineSessionId = "";
+let lastExecutedPrompt = "";
+let lastExecutedScenarioId = "custom";
 
 function updateSessionPill(sessionId) {
   const pill = document.getElementById("active-session-pill");
@@ -499,6 +534,7 @@ function selectAndRunPlaybook(id) {
 async function startNewSession() {
   if (isStreaming) return;
   sessionUserId = "liveops-op-" + Math.random().toString(36).substring(2, 8);
+  localStorage.setItem("liveops_delegation_uid", sessionUserId);
   currentEngineSessionId = "";
   const pill = document.getElementById("active-session-pill");
   if (pill) pill.textContent = "创建新会话中...";
@@ -646,7 +682,18 @@ function updateDiagramFromResult(res) {
   setTopoStatusText(isBlocked ? "策略已拦截 · HTTP 403" : "全链路放行通过");
 
   document.getElementById("node-client").classList.add("active-allow");
-  document.getElementById("arrow-ingress").classList.add(res.blocked_node === "ingress_ma" ? "active-block" : "active-allow");
+  const isIngressBlock = res.blocked_node === "ingress_auth" || res.blocked_node === "ingress_ma";
+  document.getElementById("arrow-ingress").classList.add(isIngressBlock ? "active-block" : "active-allow");
+
+  if (res.blocked_node === "ingress_auth") {
+    document.getElementById("node-ingress-gw").classList.add("active-block");
+    const bAuth = document.getElementById("badge-ingress-auth");
+    if (bAuth) bAuth.classList.add("triggered-block");
+    return;
+  }
+
+  const bAuth = document.getElementById("badge-ingress-auth");
+  if (bAuth) bAuth.classList.add("triggered-allow");
 
   if (res.blocked_node === "ingress_ma") {
     document.getElementById("node-ingress-gw").classList.add("active-block");
@@ -701,11 +748,14 @@ function executeCurrentPrompt() {
   if (!prompt || isStreaming) return;
   const matchedPb = PLAYBOOKS.find(p => p.prompt === prompt);
   const scenId = matchedPb ? matchedPb.id : "custom";
-  executePromptStream(prompt, scenId);
+  const authMode = (matchedPb && matchedPb.authMode) ? matchedPb.authMode : "default";
+  executePromptStream(prompt, scenId, authMode);
 }
 
-async function executePromptStream(prompt, scenarioId) {
+async function executePromptStream(prompt, scenarioId, authMode = "default") {
   isStreaming = true;
+  lastExecutedPrompt = prompt;
+  lastExecutedScenarioId = scenarioId || "custom";
   const promptInput = document.getElementById("custom-prompt");
   if (promptInput) promptInput.value = "";
   updateStagedScenarioBar(null);
@@ -768,7 +818,8 @@ async function executePromptStream(prompt, scenarioId) {
         scenario_id: scenarioId || "custom",
         prompt: prompt,
         user_id: sessionUserId,
-        session_id: currentEngineSessionId || null
+        session_id: currentEngineSessionId || null,
+        auth_mode: authMode || "default"
       })
     });
 
@@ -809,15 +860,25 @@ async function executePromptStream(prompt, scenarioId) {
 
         if (eventName === "ingress_check") {
           const isBlock = payload.status === "BLOCKED";
+          const isAuthBlock = isBlock && payload.block_type === "ingress_auth";
           const arrowIn = document.getElementById("arrow-ingress");
           arrowIn.classList.remove("active-allow", "active-block");
           arrowIn.classList.add(isBlock ? "active-block" : "active-allow");
           document.getElementById("node-ingress-gw").classList.add(isBlock ? "active-block" : "active-allow");
-          document.getElementById("badge-ingress-ma").classList.add(isBlock ? "triggered-block" : "triggered-allow");
+          const bAuth = document.getElementById("badge-ingress-auth");
+          if (isAuthBlock) {
+            if (bAuth) bAuth.classList.add("triggered-block");
+          } else {
+            if (bAuth) bAuth.classList.add("triggered-allow");
+            document.getElementById("badge-ingress-ma").classList.add(isBlock ? "triggered-block" : "triggered-allow");
+          }
+          const hopTitle = isAuthBlock
+            ? "Hop 1 · Ingress AuthN / REQUEST_AUTHZ"
+            : "Hop 1 · Ingress Gateway + Model Armor";
           const pill = document.createElement("div");
           pill.className = `live-event-pill ${isBlock ? 'block' : 'allow'}`;
           pill.innerHTML = `
-            <span><strong>Hop 1 · Ingress Gateway + Model Armor</strong> — ${escapeHtml(payload.detail)}</span>
+            <span><strong>${hopTitle}</strong> — ${escapeHtml(payload.detail)}</span>
             <span class="${isBlock ? 'badge-deny' : 'badge-allow'}">${escapeHtml(payload.status)}</span>
           `;
           eventsBox.appendChild(pill);
@@ -901,6 +962,12 @@ async function executePromptStream(prompt, scenarioId) {
             titleLabel = `SGP 语义治理评估 (ALLOW) + MCP 原始响应`;
             badgeLabel = "SGP ALLOW";
             document.getElementById("badge-egress-sgp").classList.add("triggered-allow");
+          } else if (rawEngine === "delegation_consent") {
+            titleLabel = `Agent Identity Auth Manager (3LO) 需要用户委托授权`;
+            badgeLabel = "CONSENT REQUIRED";
+          } else if (rawEngine === "delegation_allow") {
+            titleLabel = `Agent Identity 3LO 委托执行成功 (On-Behalf-Of User)`;
+            badgeLabel = "3LO DELEGATED OK";
           }
 
           card.innerHTML = `
@@ -911,6 +978,42 @@ async function executePromptStream(prompt, scenarioId) {
             <pre>${escapeHtml(formattedResp)}</pre>
           `;
           eventsBox.appendChild(card);
+
+          if (rawEngine === "delegation_consent" && payload.delegation_detail && payload.delegation_detail.authorization_uri) {
+            const authUri = payload.delegation_detail.authorization_uri;
+            const consentNonce = payload.delegation_detail.consent_nonce || "";
+            const delegatedUserId = payload.delegation_detail.user_id || sessionUserId;
+            try {
+              localStorage.setItem("liveops_delegation_active_uid", delegatedUserId);
+              localStorage.setItem("liveops_delegation_pending", JSON.stringify({
+                user_id: delegatedUserId,
+                consent_nonce: consentNonce,
+                scenario_id: lastExecutedScenarioId || "",
+                prompt: lastExecutedPrompt || ""
+              }));
+            } catch (_) {}
+            const consentBox = document.createElement("div");
+            consentBox.className = "live-event-pill";
+            consentBox.style.cssText = "flex-direction:column;align-items:flex-start;gap:8px;border-left:3px solid var(--cobalt);background:var(--cobalt-soft);";
+            consentBox.innerHTML = `
+              <div><strong>需要终端用户 3LO 授权委托</strong>（User ID: <code>${escapeHtml(delegatedUserId)}</code>）— 点击下方按钮前往 Google 完成一次性授权（授权回调后将自动完成 <code>credentials:finalize</code> 核验并重新执行）。</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="${escapeHtml(authUri)}" class="btn-chip" style="background:var(--cobalt);color:#fff;border-color:var(--cobalt);text-decoration:none;">前往 Google 完成委托授权 ↗</a>
+                <button type="button" class="btn-chip" onclick="retryLastDelegatedPrompt()">已完成授权，立即重试</button>
+                <button type="button" class="btn-chip" onclick="revokeUserDelegation()">撤销本次委托</button>
+              </div>
+            `;
+            eventsBox.appendChild(consentBox);
+          } else if (rawEngine === "delegation_allow") {
+            const activeUid = localStorage.getItem("liveops_delegation_active_uid") || sessionUserId;
+            const revokeBar = document.createElement("div");
+            revokeBar.className = "live-event-pill allow";
+            revokeBar.innerHTML = `
+              <span><strong>3LO 用户委托已生效</strong>（User ID: <code>${escapeHtml(activeUid)}</code>）— 下游已核验真实终端用户身份。</span>
+              <button type="button" class="btn-chip" onclick="revokeUserDelegation()">撤销委托 (Revoke)</button>
+            `;
+            eventsBox.appendChild(revokeBar);
+          }
         } else if (eventName === "agent_text") {
           agentMsgBox.style.display = "block";
           accumulatedText += (accumulatedText ? "\n" : "") + (payload.text || "");
@@ -1172,6 +1275,100 @@ async function resetSgpPolicy() {
   showSgpStatus("已恢复默认合规基线");
 }
 
+function retryLastDelegatedPrompt() {
+  if (isStreaming || !lastExecutedPrompt) return;
+  executePromptStream(lastExecutedPrompt, lastExecutedScenarioId, "default");
+}
+
+async function revokeUserDelegation() {
+  const targetUid = localStorage.getItem("liveops_delegation_active_uid") || sessionUserId;
+  try {
+    const res = await fetch("/api/delegation/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: targetUid })
+    });
+    const data = await res.json();
+    const meta = document.getElementById("verdict-meta");
+    if (meta) {
+      meta.textContent = `已撤销用户 ${targetUid} 的 3LO 委托授权 (HTTP ${data.http_status}) — 下次调用将重新要求 Google 授权`;
+    }
+  } catch (err) {
+    console.error("Failed to revoke delegation:", err);
+  }
+}
+
+async function handleDelegationOAuthCallback() {
+  const params = new URLSearchParams(window.location.search);
+  const validationState = params.get("user_id_validation_state");
+  const authProviderName = params.get("auth_provider_name") || "";
+  if (!validationState) return false;
+
+  // Clean callback params from address bar immediately
+  try {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  } catch (_) {}
+
+  let pending = null;
+  try {
+    const raw = localStorage.getItem("liveops_delegation_pending");
+    if (raw) pending = JSON.parse(raw);
+  } catch (_) {}
+
+  const uid = (pending && pending.user_id) || sessionUserId;
+  const nonce = (pending && pending.consent_nonce) || "";
+  const meta = document.getElementById("verdict-meta");
+
+  if (!nonce) {
+    if (meta) {
+      meta.textContent = "收到 Google 3LO 授权回调，但未找到本地 consent_nonce — 请在控制台重新触发一次 3LO 场景并点击授权链接。";
+    }
+    return true;
+  }
+
+  if (meta) {
+    meta.textContent = "正在调用 Agent Identity Auth Manager (credentials:finalize) 核验 3LO 委托授权...";
+  }
+
+  try {
+    const res = await fetch("/api/delegation/finalize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        user_id: uid,
+        user_id_validation_state: validationState,
+        consent_nonce: nonce,
+        auth_provider: authProviderName || null
+      })
+    });
+    const data = await res.json();
+    localStorage.removeItem("liveops_delegation_pending");
+
+    if (data.ok) {
+      if (meta) {
+        meta.textContent = `Google 3LO 委托授权已完成核验 (User ID: ${uid}) — 正在自动重试请求...`;
+      }
+      if (pending && pending.prompt && !isStreaming) {
+        setTimeout(() => {
+          if (!isStreaming) {
+            executePromptStream(pending.prompt, pending.scenario_id || null, "default");
+          }
+        }, 400);
+      }
+    } else {
+      if (meta) {
+        meta.textContent = `3LO Finalize 失败 (HTTP ${data.http_status}): ${data.body || ""}`;
+      }
+    }
+  } catch (err) {
+    console.error("Failed to finalize 3LO delegation:", err);
+    if (meta) {
+      meta.textContent = `3LO Finalize 请求异常: ${err}`;
+    }
+  }
+  return true;
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   if (localStorage.getItem("liveops_theme") === "dark") {
     document.body.classList.add("theme-dark");
@@ -1180,6 +1377,7 @@ window.addEventListener("DOMContentLoaded", () => {
   loadTopology();
   loadSgpPolicy();
   initEngineSession();
+  handleDelegationOAuthCallback();
 
   const promptInput = document.getElementById("custom-prompt");
   if (promptInput) {

@@ -127,7 +127,10 @@ def main() -> None:
         "MODEL_LOCATION": MODEL_LOCATION,
         "MODEL_NAME": MODEL_NAME,
         "GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES": "False",
+        "DELEGATED_AUTH_PROVIDER_ID": os.environ.get("DELEGATED_AUTH_PROVIDER_ID", "liveops-google-3lo-provider"),
     }
+    if os.environ.get("DELEGATED_AUTH_PROVIDER"):
+        runtime_env_vars["DELEGATED_AUTH_PROVIDER"] = os.environ["DELEGATED_AUTH_PROVIDER"]
     if ORG_ID:
         runtime_env_vars["ORG_ID"] = ORG_ID
     if MCP_URL:
@@ -137,13 +140,18 @@ def main() -> None:
     if BILLING_URL:
         runtime_env_vars["BILLING_URL"] = BILLING_URL
 
+    import importlib.metadata
+
+    local_adk_ver = importlib.metadata.version("google-adk")
+    local_aiplatform_ver = importlib.metadata.version("google-cloud-aiplatform")
+
     common_config = {
         "display_name": "game-liveops-orchestrator",
         "description": "Enterprise Game LiveOps Customer Support & Governance Orchestrator Agent",
         "staging_bucket": STAGING_BUCKET,
         "requirements": [
-            "google-adk>=1.20.0",
-            "google-cloud-aiplatform[agent_engines,adk]>=1.95.0",
+            f"google-adk=={local_adk_ver}",
+            f"google-cloud-aiplatform[agent_engines,adk]=={local_aiplatform_ver}",
             "google-genai>=1.16.0",
             "google-auth>=2.35.0",
             "httpx>=0.27.0",

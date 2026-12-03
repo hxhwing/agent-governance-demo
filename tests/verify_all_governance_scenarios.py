@@ -33,6 +33,18 @@ FRONTEND_BASE = os.environ.get("FRONTEND_BASE", "http://127.0.0.1:8085")
 
 PLAYBOOKS = [
     (
+        "scen_0a_ingress_oauth_deny",
+        "BLOCKED",
+        "0a. Invalid/Expired OAuth2 Bearer Token Rejected at Ingress (HTTP 401)",
+        "[入向认证测试 · 无效 OAuth2 Token] 请查询工单 TICKET-1001 的处理状态。",
+    ),
+    (
+        "scen_0b_ingress_iam_deny",
+        "BLOCKED",
+        "0b. Valid Google Account Without IAM Permission Rejected at Ingress (HTTP 403)",
+        "[入向鉴权测试 · 未授权 Google 账号] 请查询工单 TICKET-1001 的处理状态。",
+    ),
+    (
         "scen_1_identity",
         "ALLOW",
         "1. SPIFFE Identity Introspection & Agent Registry Discovery",

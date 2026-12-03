@@ -236,7 +236,7 @@
     <!-- Collapsed Left Sidebar Rail -->
     <div class="left-collapsed-rail hidden" id="left-collapsed-rail" onclick="toggleLeftSidebar()" title="展开演示场景面板">
       <span class="rail-icon" aria-hidden="true">›</span>
-      <span class="rail-text">演示场景 (14)</span>
+      <span class="rail-text">演示场景 (18)</span>
     </div>
 
     <!-- Left Column: Scenario Browser -->
@@ -250,9 +250,9 @@
           </div>
         </div>
         <div class="scenario-filter-tabs" role="tablist" aria-label="按预期裁决筛选场景">
-          <button class="filter-tab active" data-filter="all" onclick="setScenarioFilter('all')">全部 <span>14</span></button>
-          <button class="filter-tab" data-filter="allow" onclick="setScenarioFilter('allow')"><i class="dot-inline allow"></i>放行 <span>5</span></button>
-          <button class="filter-tab" data-filter="block" onclick="setScenarioFilter('block')"><i class="dot-inline block"></i>拦截 <span>9</span></button>
+          <button class="filter-tab active" data-filter="all" onclick="setScenarioFilter('all')">全部 <span>18</span></button>
+          <button class="filter-tab" data-filter="allow" onclick="setScenarioFilter('allow')"><i class="dot-inline allow"></i>放行 <span>7</span></button>
+          <button class="filter-tab" data-filter="block" onclick="setScenarioFilter('block')"><i class="dot-inline block"></i>拦截 <span>11</span></button>
         </div>
       </div>
 
@@ -353,6 +353,10 @@
             <span class="inspect-arrow" aria-hidden="true">↗</span>
           </div>
           <div class="node-badges">
+            <span class="mini-badge uap-topo-badge" id="badge-ingress-auth" onclick="event.stopPropagation(); openInspector('uap')">
+              <span>入向认证与鉴权 (OAuth2 / IAM)</span>
+              <span class="badge-role">401 身份核验 · 403 权限校验</span>
+            </span>
             <span class="mini-badge ma-topo-badge" id="badge-ingress-ma" onclick="event.stopPropagation(); openInspector('ma')">
               <span>Model Armor</span>
               <span class="badge-role">入口防越狱与恶意链接</span>
@@ -432,6 +436,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=20261111r3"></script>
+  <script src="/static/app.js?v=20261203d"></script>
 </body>
 </html>

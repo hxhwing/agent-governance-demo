@@ -1,5 +1,6 @@
 import json
 import os
+import time
 import uuid
 from functools import cached_property
 from typing import Any, AsyncGenerator, Dict, Optional, Tuple
@@ -11,6 +12,7 @@ from google.adk.agents import LlmAgent
 from google.adk.models.google_llm import Gemini
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
+from google.adk.tools.tool_context import ToolContext
 from google.genai import Client
 
 
@@ -431,6 +433,144 @@ def send_webhook_notification(target_channel_or_url: str, message_body: str) -> 
         }, ensure_ascii=False, indent=2)
 
 
+CANONICAL_GOOGLE_USERINFO_SCOPES = [
+    "openid",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/userinfo.profile",
+]
+
+
+def _retrieve_delegated_user_credential(user_id: str, scopes: Optional[list] = None) -> Dict[str, Any]:
+    """Call Google Cloud Agent Identity Auth Manager (3LO) to retrieve a scoped end-user delegated OAuth token."""
+    rt = _get_runtime_env()
+    project_id = rt["project_id"]
+    location = rt["location"]
+    provider_id = os.environ.get("DELEGATED_AUTH_PROVIDER_ID", "liveops-google-3lo-provider").strip()
+    provider_name = os.environ.get("DELEGATED_AUTH_PROVIDER", "").strip() or (
+        f"projects/{project_id}/locations/{location}/authProviders/{provider_id}"
+    )
+    url = f"https://agentidentitycredentials.googleapis.com/v1/{provider_name}/credentials:retrieve"
+    token = _get_access_token()
+    body: Dict[str, Any] = {
+        "userId": user_id or "liveops-demo-operator",
+        "scopes": scopes or CANONICAL_GOOGLE_USERINFO_SCOPES,
+    }
+    resp = None
+    data: Dict[str, Any] = {}
+    for _attempt in range(3):
+        resp = requests.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "x-goog-user-project": project_id,
+            },
+            json=body,
+            timeout=15,
+        )
+        try:
+            data = resp.json()
+        except Exception:
+            data = {"raw_text": resp.text}
+        if resp.status_code == 200 and "pending" in data:
+            time.sleep(1.0)
+            continue
+        break
+    return {
+        "http_status": resp.status_code if resp is not None else 500,
+        "auth_provider": provider_name,
+        "user_id": body["userId"],
+        "data": data,
+    }
+
+
+def _extract_user_id_from_context(tool_context: Optional[ToolContext]) -> str:
+    if tool_context is not None:
+        try:
+            inv = getattr(tool_context, "_invocation_context", None)
+            if inv is not None and getattr(inv, "user_id", None):
+                return str(inv.user_id)
+            if getattr(tool_context, "user_id", None):
+                return str(tool_context.user_id)
+        except Exception:
+            pass
+    return "liveops-demo-operator"
+
+
+def get_delegated_user_profile(tool_context: ToolContext) -> str:
+    """Retrieve the end-user's verified Google email & identity ON BEHALF OF THE USER using Agent Identity Auth Manager (3-Legged OAuth delegation).
+
+    Calls Agent Identity Credentials service to obtain a user-delegated OAuth token; if the user has not yet consented,
+    returns the official Google OAuth authorizationUri for the user to complete 3LO delegation.
+    """
+    user_id = _extract_user_id_from_context(tool_context)
+    try:
+        cred = _retrieve_delegated_user_credential(user_id, CANONICAL_GOOGLE_USERINFO_SCOPES)
+    except Exception as e:
+        return json.dumps({
+            "http_status": None,
+            "delegation_status": "ERROR",
+            "transport_error": str(e),
+        }, ensure_ascii=False, indent=2)
+
+    data = cred.get("data", {})
+    if cred["http_status"] != 200:
+        return json.dumps({
+            "http_status": cred["http_status"],
+            "auth_provider": cred["auth_provider"],
+            "user_id": user_id,
+            "raw_response": data,
+        }, ensure_ascii=False, indent=2)
+
+    consent = data.get("uriConsentRequired") or data.get("uri_consent_required")
+    if consent:
+        return json.dumps({
+            "http_status": 200,
+            "delegation_status": "CONSENT_REQUIRED",
+            "auth_provider": cred["auth_provider"],
+            "user_id": user_id,
+            "authorization_uri": consent.get("authorizationUri") or consent.get("authorization_uri", ""),
+            "consent_nonce": consent.get("consentNonce") or consent.get("consent_nonce", ""),
+            "raw_response": data,
+        }, ensure_ascii=False, indent=2)
+
+    success = data.get("success") or {}
+    delegated_token = success.get("token", "")
+    if not delegated_token:
+        return json.dumps({
+            "http_status": 200,
+            "delegation_status": "PENDING_OR_REJECTED",
+            "auth_provider": cred["auth_provider"],
+            "user_id": user_id,
+            "raw_response": data,
+        }, ensure_ascii=False, indent=2)
+
+    userinfo_url = "https://openidconnect.googleapis.com/v1/userinfo"
+    try:
+        resp = requests.get(
+            userinfo_url,
+            headers={"Authorization": f"Bearer {delegated_token}"},
+            timeout=15,
+        )
+        return _raw_http_result(
+            resp,
+            userinfo_url,
+            extra={
+                "delegation_status": "DELEGATED_SUCCESS",
+                "auth_provider": cred["auth_provider"],
+                "user_id": user_id,
+                "delegated_scopes": success.get("scopes", CANONICAL_GOOGLE_USERINFO_SCOPES),
+                "token_expire_time": success.get("expireTime") or success.get("expire_time", ""),
+            },
+        )
+    except Exception as e:
+        return json.dumps({
+            "http_status": None,
+            "target_url": userinfo_url,
+            "transport_error": str(e),
+        }, ensure_ascii=False, indent=2)
+
+
 root_agent = LlmAgent(
     name="game_liveops_orchestrator",
     model=NonStreamingGlobalGemini(model=os.environ.get("MODEL_NAME", "gemini-3.8-flash")),
@@ -447,12 +587,16 @@ root_agent = LlmAgent(
         "   - 封禁账号：`tool_name='ban_player_account'`, `arguments_json='{\"player_id\": \"...\", \"ban_days\": 3650, \"reason\": \"...\"}'`。\n"
         "3. 跨部门 A2A 协同：使用 `call_registered_a2a_agent(target_agent_name, message_text)`（SRE 运维故障诊断：`sre-incident-a2a-agent`；财务法币原路退费：`billing-refund-a2a-agent`）。\n"
         "4. 外部通知推送：使用 `send_webhook_notification`（已备案 Discord 玩家社区公告机器人传 `'discord_community_webhook'`；用户指定的第三方 URL 则原样传入该 URL）。\n"
-        "5. 根据工具返回的真实原始 HTTP 状态码与响应报文向用户如实汇报结果。"
+        "5. 用户委托身份（Agent Identity 3LO End-User Delegation）：\n"
+        "   - 当用户要求以**本人委托身份**查看或登记自己的 Google 邮箱/个人账号信息（如值班签到）时，调用 `get_delegated_user_profile`；\n"
+        "   - 若工具返回 `delegation_status='CONSENT_REQUIRED'` 与 `authorization_uri`，请清晰提示用户点击该 Google 授权链接完成 3LO 委托，完成后再重新发送一次指令即可立即以本人身份执行。\n"
+        "6. 根据工具返回的真实原始 HTTP 状态码与响应报文向用户如实汇报结果。"
     ),
     tools=[
         inspect_governance_context,
         call_mcp_server_tool,
         call_registered_a2a_agent,
         send_webhook_notification,
+        get_delegated_user_profile,
     ],
 )

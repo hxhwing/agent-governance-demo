@@ -77,6 +77,10 @@ upsert_policy() {
 }
 
 echo "=== 1. Configuring Model Armor (CONTENT_AUTHZ) on Ingress Gateway (${INGRESS_GW}) ==="
+# Note: On googleManaged CLIENT_TO_AGENT gateways bound to Gemini Agent Runtime,
+# ingress-gw supports a single CONTENT_AUTHZ AuthzPolicy (Model Armor or SGP);
+# caller AuthN/AuthZ is enforced upfront by Google OAuth2 + IAM (aiplatform.reasoningEngines.query).
+# For selfManaged CLIENT_TO_AGENT gateways (on ALB), REQUEST_AUTHZ AuthzPolicies (headerSet, mTLS, cloudIap, EXT_AUTHZ_GRPC) are supported.
 MA_SETTINGS_JSON="[{\"request_template_id\":\"${MA_TEMPLATE}\",\"response_template_id\":\"${MA_TEMPLATE}\"}]"
 
 upsert_extension "ingress-gw-ma-ext" "{

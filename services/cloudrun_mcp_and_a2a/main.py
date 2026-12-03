@@ -360,7 +360,11 @@ MCP_TOOLS = [
 ]
 
 
-def execute_mcp_tool(name: str, arguments: Dict[str, Any], user_prompt: str = "") -> Dict[str, Any]:
+def execute_mcp_tool(
+    name: str,
+    arguments: Dict[str, Any],
+    user_prompt: str = "",
+) -> Dict[str, Any]:
     # 1. Real SGP evaluation via Vertex AI Gemini
     sgp_eval = evaluate_sgp_on_tool_call(name, arguments, user_prompt=user_prompt)
     if sgp_eval is not None and str(sgp_eval.get("decision", {}).get("verdict", "")).upper() == "DENY":
@@ -498,7 +502,11 @@ async def handle_root_or_mcp_post(request: Request):
         arguments = params.get("arguments", {}) or {}
         meta = params.get("_meta", {}) or {}
         user_prompt = str(meta.get("user_prompt", ""))
-        tool_res = execute_mcp_tool(tool_name, arguments, user_prompt=user_prompt)
+        tool_res = execute_mcp_tool(
+            tool_name,
+            arguments,
+            user_prompt=user_prompt,
+        )
         if tool_res.get("httpStatus") == 403 and tool_res.get("rawErrorPayload"):
             return JSONResponse(tool_res["rawErrorPayload"], status_code=403)
         return JSONResponse({

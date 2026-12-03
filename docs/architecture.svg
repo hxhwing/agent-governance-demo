@@ -187,15 +187,21 @@
     <line x1="310" y1="312" x2="514" y2="312" stroke="#bfdbfe" />
     <text x="324" y="301" class="f-sans zone-label" fill="#0b57d0">入向网关 · googleManaged</text>
 
-    <text x="324" y="336" class="f-mono card-title" font-size="14">ingress-gw</text>
-    <text x="324" y="354" class="f-mono" font-size="10" fill="#475569">CLIENT_TO_AGENT · us-central1</text>
-    <text x="324" y="372" class="f-sans card-desc">七层 Envoy 反向代理</text>
+    <text x="324" y="332" class="f-mono card-title" font-size="14">ingress-gw</text>
+    <text x="324" y="348" class="f-mono" font-size="10" fill="#475569">CLIENT_TO_AGENT · us-central1</text>
 
-    <rect x="322" y="386" width="180" height="86" rx="6" fill="#fffbeb" stroke="#fde68a" />
-    <text x="332" y="405" class="f-sans badge-text" fill="#b45309">挂载策略：Model Armor</text>
-    <text x="332" y="423" class="f-sans card-desc">· 拦截 GOD MODE 越狱提权</text>
-    <text x="332" y="440" class="f-sans card-desc">· 拦截恶意钓鱼申诉链接</text>
-    <text x="332" y="459" class="f-mono badge-text" fill="#b91c1c">违规直接返回 HTTP 403</text>
+    <!-- Slot 1: Ingress AuthN / IAM AuthZ -->
+    <rect x="322" y="358" width="180" height="44" rx="6" fill="#f8fafc" stroke="#cbd5e1" />
+    <circle cx="333" cy="372" r="3.5" fill="#0b57d0" />
+    <text x="342" y="375" class="f-sans badge-text" fill="#0f172a">入向认证：OAuth2 / IAM</text>
+    <text x="332" y="393" class="f-mono" font-size="9.5" fill="#b91c1c">无效 Token 401 · 无权限 403</text>
+
+    <!-- Slot 2: Model Armor CONTENT_AUTHZ -->
+    <rect x="322" y="408" width="180" height="66" rx="6" fill="#fffbeb" stroke="#fde68a" />
+    <circle cx="333" cy="422" r="3.5" fill="#b45309" />
+    <text x="342" y="425" class="f-sans badge-text" fill="#b45309">内容安全：Model Armor</text>
+    <text x="332" y="443" class="f-sans" font-size="10.5" fill="#475569">拦截越狱提权与恶意钓鱼链接</text>
+    <text x="332" y="462" class="f-mono badge-text" fill="#b91c1c">违规直接返回 HTTP 403</text>
   </g>
 
   <!-- Data Arrow: Ingress GW -> Agent Runtime -->
