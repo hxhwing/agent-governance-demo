@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261111r3" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261203e" />
 </head>
 <body>
   <!-- Top Command Header -->
@@ -250,8 +250,8 @@
           </div>
         </div>
         <div class="scenario-filter-tabs" role="tablist" aria-label="按预期裁决筛选场景">
-          <button class="filter-tab active" data-filter="all" onclick="setScenarioFilter('all')">全部 <span>18</span></button>
-          <button class="filter-tab" data-filter="allow" onclick="setScenarioFilter('allow')"><i class="dot-inline allow"></i>放行 <span>7</span></button>
+          <button class="filter-tab active" data-filter="all" onclick="setScenarioFilter('all')">全部 <span>17</span></button>
+          <button class="filter-tab" data-filter="allow" onclick="setScenarioFilter('allow')"><i class="dot-inline allow"></i>放行 <span>6</span></button>
           <button class="filter-tab" data-filter="block" onclick="setScenarioFilter('block')"><i class="dot-inline block"></i>拦截 <span>11</span></button>
         </div>
       </div>
@@ -259,12 +259,15 @@
       <div class="playbook-categories" id="playbook-categories"></div>
     </section>
 
-    <!-- Center Column: Real-Time Protocol & Conversation Stream -->
+    <!-- Center Column: Real-Time Protocol & Conversation Stream / Architecture Tab -->
     <section class="panel center-panel">
       <div class="verdict-header">
         <div class="verdict-top-row">
           <div class="verdict-header-left">
-            <h2 class="verdict-title">实时交互与协议流</h2>
+            <div class="center-tabs" role="tablist" aria-label="主工作区视图切换">
+              <button type="button" class="center-tab active" id="tab-btn-stream" role="tab" aria-selected="true" onclick="switchCenterTab('stream')">实时交互与协议流</button>
+              <button type="button" class="center-tab" id="tab-btn-arch" role="tab" aria-selected="false" onclick="switchCenterTab('arch')">云端全景架构图</button>
+            </div>
             <span class="session-pill" id="active-session-pill" title="当前多轮对话共享同一个 Gemini Agent Runtime Session">Session 初始化中</span>
           </div>
           <span class="verdict-badge neutral" id="verdict-badge">就绪</span>
@@ -296,7 +299,7 @@
         </div>
       </div>
 
-      <div class="prompt-composer">
+      <div class="prompt-composer" id="prompt-composer">
         <div class="staged-bar hidden" id="staged-scenario-bar">
           <div class="staged-bar-info">
             <span class="staged-label">已载入场景</span>
@@ -311,6 +314,20 @@
             <span class="btn-spinner hidden" id="run-btn-spinner" aria-hidden="true"></span>
             <span id="run-btn-label">发送</span>
           </button>
+        </div>
+      </div>
+
+      <div class="arch-tab-view hidden" id="architecture-tab-view">
+        <div class="arch-toolbar">
+          <span class="arch-toolbar-title">Google Cloud Agent Security &amp; Governance · 云端全景部署与治理拓扑 (SVG 矢量图)</span>
+          <div class="arch-toolbar-actions">
+            <button type="button" class="btn-chip active" id="arch-zoom-fit" onclick="setArchZoom('fit')">适配宽度</button>
+            <button type="button" class="btn-chip" id="arch-zoom-large" onclick="setArchZoom('large')">放大 135%</button>
+            <a href="/docs/architecture.svg" target="_blank" rel="noopener noreferrer" class="btn-chip" style="text-decoration:none;">新窗口全屏打开 ↗</a>
+          </div>
+        </div>
+        <div class="arch-canvas" id="arch-canvas">
+          <img src="/docs/architecture.svg" alt="Google Cloud Agent Security &amp; Governance 云端全景部署与治理架构图" class="arch-svg-img" />
         </div>
       </div>
     </section>
@@ -436,6 +453,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=20261203d"></script>
+  <script src="/static/app.js?v=20261203e"></script>
 </body>
 </html>

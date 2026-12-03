@@ -239,7 +239,7 @@ def create_new_session_api(req: NewSessionRequest):
 @app.middleware("http")
 async def disable_static_cache(request, call_next):
     response = await call_next(request)
-    if request.url.path == "/" or request.url.path.startswith("/static/"):
+    if request.url.path == "/" or request.url.path.startswith(("/static/", "/docs/")):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return response
 
@@ -247,6 +247,11 @@ async def disable_static_cache(request, call_next):
 @app.get("/")
 async def index():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/docs/architecture.svg")
+async def architecture_svg():
+    return FileResponse(ROOT_DIR / "docs" / "architecture.svg", media_type="image/svg+xml")
 
 
 @app.get("/api/governance-topology")

@@ -514,8 +514,40 @@ function clearStagedPrompt() {
   updateStagedScenarioBar(null);
 }
 
+function switchCenterTab(tab) {
+  const isArch = tab === "arch";
+  const btnStream = document.getElementById("tab-btn-stream");
+  const btnArch = document.getElementById("tab-btn-arch");
+  const chatEl = document.getElementById("chat-timeline");
+  const composerEl = document.getElementById("prompt-composer");
+  const archEl = document.getElementById("architecture-tab-view");
+
+  if (btnStream) {
+    btnStream.classList.toggle("active", !isArch);
+    btnStream.setAttribute("aria-selected", String(!isArch));
+  }
+  if (btnArch) {
+    btnArch.classList.toggle("active", isArch);
+    btnArch.setAttribute("aria-selected", String(isArch));
+  }
+  if (chatEl) chatEl.classList.toggle("hidden", isArch);
+  if (composerEl) composerEl.classList.toggle("hidden", isArch);
+  if (archEl) archEl.classList.toggle("hidden", !isArch);
+}
+
+function setArchZoom(mode) {
+  const canvas = document.getElementById("arch-canvas");
+  const fitBtn = document.getElementById("arch-zoom-fit");
+  const largeBtn = document.getElementById("arch-zoom-large");
+  const isLarge = mode === "large";
+  if (canvas) canvas.classList.toggle("zoomed", isLarge);
+  if (fitBtn) fitBtn.classList.toggle("active", !isLarge);
+  if (largeBtn) largeBtn.classList.toggle("active", isLarge);
+}
+
 function selectAndRunPlaybook(id) {
   if (isStreaming) return;
+  switchCenterTab("stream");
   currentScenarioId = id;
   document.querySelectorAll(".playbook-card").forEach(el => el.classList.remove("active"));
   const card = document.getElementById(`pb-${id}`);

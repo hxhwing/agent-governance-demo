@@ -1904,6 +1904,106 @@ body.theme-dark .btn-execute {
   }
 }
 
+/* ============================================================================
+   Center Panel Tab Bar & Architecture Blueprint Tab View
+   ============================================================================ */
+.center-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  padding: 2px;
+}
+
+.center-tab {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 4px 11px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.center-tab:hover {
+  color: var(--ink-primary);
+}
+
+.center-tab.active {
+  background: var(--surface-primary);
+  color: var(--cobalt);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.arch-tab-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 14px;
+  gap: 10px;
+}
+
+.arch-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.arch-toolbar-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.arch-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.arch-toolbar-actions .btn-chip.active {
+  background: var(--cobalt-soft);
+  color: var(--cobalt);
+  border-color: var(--cobalt);
+}
+
+.arch-canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.arch-svg-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 1280px;
+  border-radius: 8px;
+}
+
+.arch-canvas.zoomed {
+  justify-content: flex-start;
+}
+
+.arch-canvas.zoomed .arch-svg-img {
+  width: 135%;
+  max-width: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
