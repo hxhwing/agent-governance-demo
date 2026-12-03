@@ -128,6 +128,8 @@ def main() -> None:
         "MODEL_NAME": MODEL_NAME,
         "GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES": "False",
         "DELEGATED_AUTH_PROVIDER_ID": os.environ.get("DELEGATED_AUTH_PROVIDER_ID", "liveops-google-3lo-provider"),
+        "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY": "true",
+        "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT": "true",
     }
     if os.environ.get("DELEGATED_AUTH_PROVIDER"):
         runtime_env_vars["DELEGATED_AUTH_PROVIDER"] = os.environ["DELEGATED_AUTH_PROVIDER"]
@@ -202,8 +204,20 @@ def main() -> None:
         print(f"SPIFFE Agent Identity   : {spiffe_principal}")
     print("==========================================")
 
-    if not is_in_place_update and spiffe_principal:
-        for role in ("roles/aiplatform.user", "roles/agentregistry.viewer", "roles/serviceusage.serviceUsageConsumer"):
+    if spiffe_principal:
+        roles_to_ensure = (
+            "roles/logging.logWriter",
+            "roles/cloudtrace.agent",
+            "roles/monitoring.metricWriter",
+            "roles/telemetry.tracesWriter",
+        )
+        if not is_in_place_update:
+            roles_to_ensure = (
+                "roles/aiplatform.user",
+                "roles/agentregistry.viewer",
+                "roles/serviceusage.serviceUsageConsumer",
+            ) + roles_to_ensure
+        for role in roles_to_ensure:
             subprocess.run(
                 [
                     "gcloud",
